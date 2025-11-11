@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Smart Energy Monitoring — Themed Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+/* ---------- Theme variables (unchanged) ---------- */
+body.professional {
+    --bg-gradient: linear-gradient(135deg, #ff3cac 0%, #00c9ff 100%);
+    --card-bg: rgba(255,255,255,0.95);
+    --card-text: #0f172a;
+    --accent: linear-gradient(90deg,#7c3aed,#06b6d4);
+    --accent-solid: #7c3aed;
+    --button-text: #ffffff;
+    --input-bg: #ffffff;
+    --input-text: #0f172a;
+    --placeholder: #6b7280;
+    --header-bg: rgba(0,0,0,0.18);
+    --select-bg: rgba(255,255,255,0.92);
+}
+body.dark {
+    --bg-gradient: linear-gradient(135deg, #1f42c1 0%, #102d53 100%);
+    --card-bg: rgba(27, 50, 85, 0.88);
+    --card-text: #e0e0e0;
+    --accent: linear-gradient(90deg,#1abc9c,#16a085);
+    --accent-solid: #1abc9c;
+    --button-text: #ffffff;
+    --input-bg: rgba(30,40,55,0.95);
+    --input-text: #e0e0e0;
+    --placeholder: #a0a0a0;
+    --header-bg: rgba(20,30,45,0.85);
+    --select-bg: rgba(25,35,50,0.95);
+}
+body.light {
+    --bg-gradient: linear-gradient(135deg, #e0faeb 0%, #80d0ff 100%);
+    --card-bg: rgba(255,255,255,0.95);
+    --card-text: #222222;
+    --accent: linear-gradient(90deg,#3498db,#1e90ff);
+    --accent-solid: #34db8d;
+    --button-text: #ffffff;
+    --input-bg: #ffffff;
+    --input-text: #222222;
+    --placeholder: #555555;
+    --header-bg: rgba(224,247,250,0.9);
+    --select-bg: rgba(255,255,255,0.94);
+}
+
+/* ---------- Base layout ---------- */
+body { background: var(--bg-gradient); transition: background 600ms ease, color 400ms ease; font-family:Inter,ui-sans-serif,system-ui; }
+header.app-header { backdrop-filter: blur(6px); background: var(--header-bg); color: var(--card-text); }
+.container { max-width:1300px; margin:0 auto; padding:1rem; }
+
+/* ---------- Header ---------- */
+.brand { font-weight:800; font-size:1.8rem; display:flex; gap:.6rem; align-items:center; color:var(--button-text); }
+.brand .logo-dot { font-size:1.8rem; }
+
+/* ---------- Cards ---------- */
+.card { background: var(--card-bg); color: var(--card-text); padding:1rem; border-radius:14px; box-shadow: 0 8px 24px rgba(2,6,23,0.15); }
+.card:hover { /* subtle hover color/brightness change as requested */ filter:brightness(1.03); transform:translateY(-6px); transition: transform .18s ease, filter .18s ease; }
+.grid { display:grid; gap:1.2rem; grid-template-columns: repeat(auto-fit,minmax(260px,1fr)); margin-top:1rem; }
+.meta { font-size:.9rem; }
+
+/* ---------- Switch ---------- */
+.switch { width:52px; height:28px; border-radius:28px; background:#d1d5db; position:relative; cursor:pointer; display:inline-block; }
+.switch .knob { width:22px; height:22px; border-radius:50%; background:#fff; position:absolute; top:3px; left:3px; transition:.22s; }
+.switch.on { background: var(--accent-solid); }
+.switch.on .knob { transform:translateX(24px); }
+
+/* ---------- Chart ---------- */
+#monthlyChart { max-height:320px; width:100%; display:block; }
+
+/* ---------- Buttons small ---------- */
+.remove-btn { background:#ef4444; color:#fff; padding:.4rem .6rem; border-radius:8px; border:none; cursor:pointer; }
+.edit-btn { background:var(--accent-solid); color:#fff; padding:.4rem .6rem; border-radius:8px; border:none; cursor:pointer; }
+</style>
+</head>
+<body class="professional">
+
+<header class="app-header">
+<div class="container flex flex-col md:flex-row justify-between items-center gap-3">
+    <div class="brand"><span class="logo-dot">⚡</span> Smart Energy Monitoring</div>
+    <div class="flex items-center gap-3">
+        <select id="themeSelector" class="theme-select p-2 rounded-lg">
+            <option value="professional">Professional</option>
+            <option value="dark">Dark Mode</option>
+            <option value="light">Light Mode</option>
+        </select>
+        <button id="addApplianceBtn" class="edit-btn">+ Add Appliance</button>
+    </div>
+</div>
+</header>
+
+<main class="container grid grid-cols-1 md:grid-cols-4 gap-4">
+    <!-- Appliance Grid Card-->
+    <section id="applianceGrid" class="md:col-span-3 grid"></section>
+
+    <!-- Right Side: Rates + Costs -->
+    <aside class="card flex flex-col gap-3">
+        <h3 class="text-lg font-bold mb-2">Billing & Rates</h3>
+        <div id="tierRates" class="space-y-2"></div>
+        <button id="editRatesBtn" class="edit-btn">✏ Edit Rates</button>
+        <div class="mt-4"><strong>Daily Cost:</strong> <span id="totalCost">₹0.00</span></div>
+        <div><strong>Monthly Cost:</strong> <span id="monthlyCost">₹0.00</span></div>
+        <button id="resetBtn" class="edit-btn">Reset Daily Usage</button>
+    </aside>
+
+    <!-- Monthly Usage Chart -->
+    <section class="md:col-span-4 card mt-4">
+        <h3 class="text-lg font-bold mb-2">Monthly Usage (kWh)</h3>
+        <canvas id="monthlyChart"></canvas>
+    </section>
+</main>
+
+<!-- Appliance Modal-open when add appience click -->
+<div id="modalBackdrop" class="fixed inset-0 hidden items-center justify-center bg-black bg-opacity-50">
+    <div class="modal card w-96">
+        <h3>Add New Appliance</h3>
+        <form id="applianceForm" class="mt-3 flex flex-col gap-2">
+            <input id="applianceName" type="text" placeholder="Appliance Name" required class="p-2 rounded" style="background:var(--input-bg); color:var(--input-text);" />
+            <div style="display:flex; gap:8px;">
+              <button type="submit" class="edit-btn">Add</button>
+              <button id="cancelBtn" type="button" class="remove-btn" style="background:#9CA3AF;">Cancel</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Rates Modal -open edit rates-->
+<div id="rateModal" class="fixed inset-0 hidden items-center justify-center bg-black bg-opacity-50">
+  <div class="card w-96">
+    <h3 class="text-lg font-bold mb-2">Edit Rates</h3>
+    <form id="rateForm" class="flex flex-col gap-2">
+      <label>100W Slab (₹/kWh)
+        <input id="rate100" type="number" step="0.1" class="p-2 rounded" />
+      </label>
+      <label>150W Slab (₹/kWh)
+        <input id="rate150" type="number" step="0.1" class="p-2 rounded" />
+      </label>
+      <label>200W Slab (₹/kWh)
+        <input id="rate200" type="number" step="0.1" class="p-2 rounded" />
+      </label>
+      <label>Above (₹/kWh)
+        <input id="rateAbove" type="number" step="0.1" class="p-2 rounded" />
+      </label>
+      <div style="display:flex; gap:8px; margin-top:8px;">
+        <button type="submit" class="edit-btn">Save</button>
+        <button type="button" id="cancelRateBtn" class="remove-btn" style="background:#9CA3AF;">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+// ---------- Theme (js code for swithching the themes)----------
+const themeSelector=document.getElementById('themeSelector');
+function applyTheme(name){document.body.className=name;}
+themeSelector.addEventListener('change',e=>applyTheme(e.target.value));
+applyTheme('professional');
+
+// ---------- Persistent data keys(Use local storsge to store the keys) ----------
+const APPLIANCE_KEY = 'appliances';
+const RATES_KEY = 'rates';
+const DAILY_KEY = 'dailyUsage';
+
+// ---------- Load rates (persisted or save the rates) ----------
+let rates = JSON.parse(localStorage.getItem(RATES_KEY)) || {100:10,150:12,200:15,9999:20};
+function updateRatesUI(){
+  document.getElementById("tierRates").innerHTML=`
+    <div class="card"><strong>100W Slab:</strong> ₹${rates[100]}/kWh</div>
+    <div class="card"><strong>150W Slab:</strong> ₹${rates[150]}/kWh</div>
+    <div class="card"><strong>200W Slab:</strong> ₹${rates[200]}/kWh</div>
+    <div class="card"><strong>Above:</strong> ₹${rates[9999]}/kWh</div>
+  `;
+}
+updateRatesUI();
+
+// ---------- State ----------
+let dailyUsage = JSON.parse(localStorage.getItem(DAILY_KEY)) || {};
+let currentDate = new Date().toISOString().split('T')[0];
+
+//  Applience Initialization or load appliances from storage, or create dummy if none
+let applianceState = JSON.parse(localStorage.getItem(APPLIANCE_KEY));
+if(!Array.isArray(applianceState) || applianceState.length === 0){
+  // create dummy appliances and persist immediately
+  applianceState = [
+    {id: generateId(), name: 'Refrigerator', currentUsage: +(Math.random()*2+1).toFixed(2), on:false, usagePerHour: +(0.5 + Math.random()*1.0).toFixed(3)},
+    {id: generateId(), name: 'AC', currentUsage: +(Math.random()*2+1).toFixed(2), on:false, usagePerHour: +(1.0 + Math.random()*1.5).toFixed(3)},
+    {id: generateId(), name: 'Fan', currentUsage: +(Math.random()*1+0.5).toFixed(2), on:false, usagePerHour: +(0.2 + Math.random()*0.5).toFixed(3)},
+    {id: generateId(), name: 'Washing Machine', currentUsage: +(Math.random()*2+0.5).toFixed(2), on:false, usagePerHour: +(0.6 + Math.random()*0.8).toFixed(3)},
+    {id: generateId(), name: 'TV', currentUsage: +(Math.random()*1+0.2).toFixed(2), on:false, usagePerHour: +(0.15 + Math.random()*0.4).toFixed(3)}
+  ];
+  localStorage.setItem(APPLIANCE_KEY, JSON.stringify(applianceState));
+}
+
+// convenience map of DOM cards by id
+const grid = document.getElementById('applianceGrid');
+function clearGrid(){ grid.innerHTML = ''; }
+
+// ---------- Utilities (helpers for generating IDs, saving to storage, calculating cost) ----------
+function generateId(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); }
+function saveAppliances(){ localStorage.setItem(APPLIANCE_KEY, JSON.stringify(applianceState)); }
+function saveDaily(){ localStorage.setItem(DAILY_KEY, JSON.stringify(dailyUsage)); }
+function saveRates(){ localStorage.setItem(RATES_KEY, JSON.stringify(rates)); updateRatesUI(); }
+
+// ---------- Cost calculation ----------
+function calculateCost(kwh){
+    let cost=0,remaining=kwh,last=0;
+    const tierKeys = Object.keys(rates).map(Number).sort((a,b)=>a-b);
+    for(const limit of tierKeys){
+        const slab = Math.min(remaining, limit - last);
+        if(slab > 0) cost += slab * rates[limit];
+        remaining -= slab;
+        last = limit;
+        if(remaining <= 0) break;
+    }
+    return cost;
+}
+
+// ---------- Render / DOM (Creates a card for each applience)---------- 
+function renderAppliances(){
+  clearGrid();
+  applianceState.forEach(obj => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.dataset.id = obj.id;
+    card.innerHTML = `
+      <h3 class="font-bold">${obj.name}</h3>
+      <div>Usage Today: <strong class="meta">${obj.currentUsage.toFixed(2)}</strong> kWh</div>
+      <div>Cost: <strong class="meta-cost">₹${calculateCost(obj.currentUsage).toFixed(2)}</strong></div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:8px;">
+        <div class="switch ${obj.on ? 'on' : ''}" role="button" title="Toggle ON/OFF"><div class="knob"></div></div>
+        <div class="status-text">${obj.on ? 'ON' : 'OFF'}</div>
+        <button class="remove-btn" style="margin-left:auto">Remove</button>
+      </div>
+    `;
+    // wire events
+    const sw = card.querySelector('.switch');
+    const status = card.querySelector('.status-text');
+    const metaEl = card.querySelector('.meta');
+    const costEl = card.querySelector('.meta-cost');
+    sw.addEventListener('click', ()=>{
+      obj.on = !obj.on;
+      if(obj.on){ sw.classList.add('on'); status.textContent = 'ON'; }
+      else { sw.classList.remove('on'); status.textContent = 'OFF'; }
+      saveAppliances();
+    });
+    card.querySelector('.remove-btn').addEventListener('click', ()=>{
+      // remove from state and DOM, persist
+      applianceState = applianceState.filter(a => a.id !== obj.id);
+      saveAppliances();
+      renderAppliances();
+      updateCosts(); // recalc totals
+    });
+
+    grid.appendChild(card);
+
+    // attach DOM references for quick update
+    obj._dom = { card, metaEl, costEl, sw, status };
+  });
+  updateCosts();
+}
+
+// ---------- Update Costs & monthly storage ----------
+function updateCosts(){
+  // For each object in state, update DOM display if present
+  let dailyTotal = 0;
+  applianceState.forEach(obj => {
+    dailyTotal += obj.currentUsage;
+    if(obj._dom){
+      obj._dom.metaEl.textContent = obj.currentUsage.toFixed(2);
+      obj._dom.costEl.textContent = `₹${calculateCost(obj.currentUsage).toFixed(2)}`;
+      // ensure switch UI matches state
+      if(obj.on) obj._dom.sw.classList.add('on'); else obj._dom.sw.classList.remove('on');
+      obj._dom.status.textContent = obj.on ? 'ON' : 'OFF';
+    }
+  });
+
+  // Save today's usage to dailyUsage (for monthly chart)
+  dailyUsage[currentDate] = dailyTotal;
+  saveDaily();
+
+  // update totals shown
+  document.getElementById('totalCost').textContent = `₹${calculateCost(dailyTotal).toFixed(2)}`;
+
+  // monthly sum (only for current month)
+  const now = new Date();
+  const month = now.getMonth(), year = now.getFullYear();
+  let monthTotal = 0;
+  for(const d in dailyUsage){
+    const dt = new Date(d);
+    if(dt.getMonth() === month && dt.getFullYear() === year) monthTotal += dailyUsage[d];
+  }
+  document.getElementById('monthlyCost').textContent = `₹${calculateCost(monthTotal).toFixed(2)}`;
+
+  // persist appliance usage snapshot
+  saveAppliances();
+}
+
+// ---------- Auto update loop (usage accumulation) ----------
+setInterval(()=>{
+  applianceState.forEach(obj=>{
+    if(obj.on){
+      // increment by usagePerHour each tick (keeps behavior like earlier code)
+      obj.currentUsage += obj.usagePerHour;
+      obj.currentUsage = +obj.currentUsage; // normalize
+    }
+  });
+  updateCosts();
+  renderAppliances(); // re-render to refresh DOM values
+}, 2000);
+
+// ---------- Rendering initial ----------
+renderAppliances();
+
+// ---------- Add Appliance modal ------
+const modal = document.getElementById('modalBackdrop');
+document.getElementById('addApplianceBtn').addEventListener('click', ()=> modal.classList.remove('hidden'));
+document.getElementById('cancelBtn').addEventListener('click', ()=> modal.classList.add('hidden'));
+document.getElementById('applianceForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  const name = document.getElementById('applianceName').value.trim();
+  if(!name) return;
+  const newObj = { id: generateId(), name, currentUsage:0, on:false, usagePerHour: +(0.4 + Math.random()*1.6).toFixed(3) };
+  applianceState.push(newObj);
+  saveAppliances();
+  renderAppliances();
+  document.getElementById('applianceForm').reset();
+  modal.classList.add('hidden');
+});
+
+// ---------- Reset daily usage (FIXED) ----------
+document.getElementById('resetBtn').addEventListener('click', ()=>{
+  // reset today's usage and persist
+  dailyUsage[currentDate] = 0;
+  applianceState.forEach(obj => {
+    obj.currentUsage = 0;
+  });
+  saveAppliances();
+  saveDaily();
+  renderAppliances();
+  updateCosts();
+});
+
+// ---------- Rates modal (edit & persist) ----------
+const rateModal = document.getElementById('rateModal');
+document.getElementById('editRatesBtn').addEventListener('click', ()=>{
+  document.getElementById('rate100').value = rates[100];
+  document.getElementById('rate150').value = rates[150];
+  document.getElementById('rate200').value = rates[200];
+  document.getElementById('rateAbove').value = rates[9999];
+  rateModal.classList.remove('hidden');
+});
+document.getElementById('cancelRateBtn').addEventListener('click', ()=> rateModal.classList.add('hidden'));
+document.getElementById('rateForm').addEventListener('submit', e=>{
+  e.preventDefault();
+  rates[100] = parseFloat(document.getElementById('rate100').value) || rates[100];
+  rates[150] = parseFloat(document.getElementById('rate150').value) || rates[150];
+  rates[200] = parseFloat(document.getElementById('rate200').value) || rates[200];
+  rates[9999] = parseFloat(document.getElementById('rateAbove').value) || rates[9999];
+  saveRates();
+  rateModal.classList.add('hidden');
+  updateCosts();
+});
+
+// ---------- Chart: monthly usage ----------
+const ctx = document.getElementById('monthlyChart').getContext('2d');
+let monthlyChart = new Chart(ctx, {
+  type: 'bar',
+  data: { labels: [], datasets: [{ label:'kWh', data: [], backgroundColor:'rgba(124,58,237,0.6)' }] },
+  options: { responsive:true, scales:{ y:{ beginAtZero:true } } }
+});
+function updateMonthlyChart(){
+  const now = new Date(), year = now.getFullYear(), month = now.getMonth();
+  const daysInMonth = new Date(year, month+1, 0).getDate();
+  const labels = [], data = [];
+  for(let d=1; d<=daysInMonth; d++){
+    const ds = new Date(year, month, d).toISOString().split('T')[0];
+    labels.push(d);
+    data.push(dailyUsage[ds] || 0);
+  }
+  monthlyChart.data.labels = labels;
+  monthlyChart.data.datasets[0].data = data;
+  monthlyChart.update();
+}
+// update chart each time costs update
+const originalUpdateCosts = updateCosts;
+updateCosts = function(){
+  // call original logic above (we replaced updateCosts earlier)
+  // but to avoid complexity, call the function defined earlier via scheduling:
+  // re-implement minimal: sum current usage and update UI + save + update chart
+  let dailyTotal = 0;
+  applianceState.forEach(obj => dailyTotal += obj.currentUsage);
+  // save today's usage and appliances
+  dailyUsage[currentDate] = dailyTotal;
+  saveDaily();
+  saveAppliances();
+  document.getElementById('totalCost').textContent = `₹${calculateCost(dailyTotal).toFixed(2)}`;
+  const now = new Date(); const month = now.getMonth(); const year = now.getFullYear();
+  let monthTotal = 0;
+  for(const d in dailyUsage){
+    const dt = new Date(d);
+    if(dt.getMonth() === month && dt.getFullYear() === year) monthTotal += dailyUsage[d];
+  }
+  document.getElementById('monthlyCost').textContent = `₹${calculateCost(monthTotal).toFixed(2)}`;
+  updateMonthlyChart();
+};
+
+// initial update
+updateCosts();
+updateMonthlyChart();
+
+</script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
